@@ -24,7 +24,19 @@ bool CBarPassElement::needsLiveBlur(Render::CRenderContext&) {
     return SHOULDBLUR;
 }
 
+bool CBarPassElement::undiscardable(Render::CRenderContext& ctx) {
+    const auto& MODIF = ctx.m_data.renderModif;
+    // With a render modifier (e.g. an overview plugin), the damage pass is
+    // computed in unscaled workspace coordinates and may clip the bar. renderPass
+    // draws with its own full damage then, so the element must not be discarded.
+    return MODIF.enabled && !MODIF.modifs.empty();
+}
+
 std::optional<CBox> CBarPassElement::boundingBox(Render::CRenderContext& ctx) {
+    const auto& MODIF = ctx.m_data.renderModif;
+    if (MODIF.enabled && !MODIF.modifs.empty() && ctx.m_data.pMonitor)
+        return CBox{{}, ctx.m_data.pMonitor->m_size};
+
     // Temporary fix: expand the bar bb a bit, otherwise occlusion gets too aggressive.
     return data.deco->assignedBoxGlobal().translate(-ctx.m_data.pMonitor->m_position).expand(10);
 }

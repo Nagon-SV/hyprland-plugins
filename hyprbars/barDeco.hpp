@@ -4,6 +4,7 @@
 
 #include <hyprland/src/render/decorations/IHyprWindowDecoration.hpp>
 #include <hyprland/src/render/OpenGL.hpp>
+#include <hyprland/src/render/types.hpp>
 #include <hyprland/src/render/gl/GLTexture.hpp>
 #include <hyprland/src/devices/IPointer.hpp>
 #include <hyprland/src/devices/ITouch.hpp>
@@ -14,12 +15,25 @@
 #include "globals.hpp"
 
 #define private public
-#include <hyprland/src/input/InputManager.hpp>
+#include <hyprland/src/managers/input/InputManager.hpp>
 #undef private
 
 namespace Event {
     struct SCallbackInfo;
 }
+
+// Hyprland's renderModif (used by overview plugins) is applied to quads in
+// renderRect/renderTexture, but not to our manual scissor, stencil and rounding
+// radii. Bake the transform into coordinates and draw as usual.
+struct SBarDrawTransform {
+    bool                      active = false;
+    float                     scale  = 1.F;
+    mutable Render::SRenderModifData modif;
+    CRegion                   fullDamage;
+
+    void                      apply(CBox& box) const;
+    int                       round(int radius) const;
+};
 
 class CHyprBar : public IHyprWindowDecoration {
   public:
@@ -62,6 +76,10 @@ class CHyprBar : public IHyprWindowDecoration {
     CBox                       m_bAssignedBox;
 
     SP<Render::ITexture>       m_pTextTex;
+    SP<Render::ITexture>       m_pIconTex;
+    std::string                m_szIconPath;
+    std::string                m_szForcedIcon;
+    bool                       m_bIconLoaded         = false;
 
     bool                       m_bWindowSizeChanged = false;
     bool                       m_hidden             = false;
@@ -80,11 +98,21 @@ class CHyprBar : public IHyprWindowDecoration {
 
     Vector2D                   cursorRelativeToBar();
 
+    struct SButtonIconCache {
+        SP<Render::ITexture> tex;
+        float                scale   = -1.F;
+        bool                 hovered = false;
+    };
+
+    std::vector<SButtonIconCache> m_vButtonIconCache;
+
     void                       renderPass(Render::CRenderContext& ctx, PHLMONITOR, float const& a);
     void                       renderBarTitle(const Vector2D& bufferSize, const float scale);
-    void renderBarButtons(Render::CRenderContext& ctx, CBox* barBox, const float scale, const float a);
-    void renderBarButtonsText(Render::CRenderContext& ctx, CBox* barBox, const float scale, const float a);
-    void damageOnButtonHover();
+    void                       renderBarIcon(Render::CRenderContext& ctx, CBox* barBox, const float scale, const float a, const SBarDrawTransform& xf);
+    void                       ensureIconLoaded();
+    void renderBarButtons(Render::CRenderContext& ctx, CBox* barBox, const float scale, const float a, const SBarDrawTransform& xf);
+    void renderBarButtonsText(Render::CRenderContext& ctx, CBox* barBox, const float scale, const float a, const SBarDrawTransform& xf);
+    void updateButtonHoverState();
 
     bool inputIsValid();
     void onMouseButton(Event::SCallbackInfo& info, IPointer::SButtonEvent e);

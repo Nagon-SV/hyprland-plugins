@@ -16,6 +16,7 @@ class CBarPassElement : public IPassElement {
     virtual std::vector<UP<IPassElement>> draw(Render::CRenderContext& ctx) override;
     virtual bool                          needsLiveBlur(Render::CRenderContext&) override;
     virtual bool                          needsPrecomputeBlur(Render::CRenderContext&) override;
+    virtual bool                          undiscardable(Render::CRenderContext& ctx) override;
     virtual std::optional<CBox>           boundingBox(Render::CRenderContext& ctx) override;
 
     virtual const char*                   passName() override {

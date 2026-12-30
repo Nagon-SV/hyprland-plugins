@@ -87,6 +87,36 @@ int newLuaButton(lua_State* L) {
     {
         Hyprutils::Utils::CScopeGuard x([L] { lua_pop(L, 1); });
 
+        lua_getfield(L, 1, "hover_bg_color");
+
+        if (!lua_isnoneornil(L, -1)) {
+            Config::Lua::CLuaConfigColor parser(0);
+            auto                         err = parser.parse(L);
+            if (err.errorCode != Config::Lua::PARSE_ERROR_OK)
+                return Config::Lua::Bindings::Internal::configError(L, "add_button: failed to parse hover_bg_color");
+
+            button.hoverBgCol = parser.parsed();
+        }
+    }
+
+    {
+        Hyprutils::Utils::CScopeGuard x([L] { lua_pop(L, 1); });
+
+        lua_getfield(L, 1, "hover_fg_color");
+
+        if (!lua_isnoneornil(L, -1)) {
+            Config::Lua::CLuaConfigColor parser(0);
+            auto                         err = parser.parse(L);
+            if (err.errorCode != Config::Lua::PARSE_ERROR_OK)
+                return Config::Lua::Bindings::Internal::configError(L, "add_button: failed to parse hover_fg_color");
+
+            button.hoverFgCol = parser.parsed();
+        }
+    }
+
+    {
+        Hyprutils::Utils::CScopeGuard x([L] { lua_pop(L, 1); });
+
         lua_getfield(L, 1, "fg_color");
 
         Config::Lua::CLuaConfigColor parser(0);
@@ -95,7 +125,7 @@ int newLuaButton(lua_State* L) {
             return Config::Lua::Bindings::Internal::configError(L, "add_button: failed to parse fg_color");
 
         button.userfg = true;
-        button.fgcol  = parser.parsed();
+        button.fgcol = parser.parsed();
     }
 
     {
@@ -107,6 +137,45 @@ int newLuaButton(lua_State* L) {
             return Config::Lua::Bindings::Internal::configError(L, "add_button: size must be an integer");
 
         button.size = lua_tointeger(L, -1);
+    }
+
+    {
+        Hyprutils::Utils::CScopeGuard x([L] { lua_pop(L, 1); });
+
+        lua_getfield(L, 1, "radius");
+
+        if (!lua_isnoneornil(L, -1)) {
+            if (!lua_isnumber(L, -1))
+                return Config::Lua::Bindings::Internal::configError(L, "add_button: radius must be a number");
+
+            button.radius = lua_tonumber(L, -1);
+        }
+    }
+
+    {
+        Hyprutils::Utils::CScopeGuard x([L] { lua_pop(L, 1); });
+
+        lua_getfield(L, 1, "hover_radius");
+
+        if (!lua_isnoneornil(L, -1)) {
+            if (!lua_isnumber(L, -1))
+                return Config::Lua::Bindings::Internal::configError(L, "add_button: hover_radius must be a number");
+
+            button.hoverRadius = lua_tonumber(L, -1);
+        }
+    }
+
+    {
+        Hyprutils::Utils::CScopeGuard x([L] { lua_pop(L, 1); });
+
+        lua_getfield(L, 1, "icon_size");
+
+        if (!lua_isnoneornil(L, -1)) {
+            if (!lua_isnumber(L, -1))
+                return Config::Lua::Bindings::Internal::configError(L, "add_button: icon_size must be a number");
+
+            button.iconSize = lua_tonumber(L, -1);
+        }
     }
 
     {
@@ -140,6 +209,11 @@ int newLuaButton(lua_State* L) {
     return 0;
 }
 
+int newLuaApiVersion(lua_State* L) {
+    lua_pushinteger(L, 3);
+    return 1;
+}
+
 int setLuaTitle(lua_State* L) {
     const auto WINDOW = Config::Lua::Bindings::Internal::windowFromLuaSelectorOrObject(L, 1, "hl.plugin.hyprbars.set_title");
     if (!WINDOW)
@@ -165,24 +239,25 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
         throw std::runtime_error("[hb] Version mismatch");
     }
 
-    g_pGlobalState                  = makeUnique<SGlobalState>();
-    g_pGlobalState->nobarRuleIdx    = Desktop::Rule::windowEffects()->registerEffect("hyprbars:no_bar", makeShared<Config::Values::CStringValue>("hyprbars:no_bar", "", ""));
-    g_pGlobalState->barColorRuleIdx = Desktop::Rule::windowEffects()->registerEffect("hyprbars:bar_color", makeShared<Config::Values::CStringValue>("hyprbars:bar_color", "", ""));
-    g_pGlobalState->titleColorRuleIdx =
-        Desktop::Rule::windowEffects()->registerEffect("hyprbars:title_color", makeShared<Config::Values::CStringValue>("hyprbars:title_color", "", ""));
+    g_pGlobalState                    = makeUnique<SGlobalState>();
+    g_pGlobalState->nobarRuleIdx      = Desktop::Rule::windowEffects()->registerEffect("hyprbars:no_bar");
+    g_pGlobalState->barColorRuleIdx   = Desktop::Rule::windowEffects()->registerEffect("hyprbars:bar_color");
+    g_pGlobalState->titleColorRuleIdx = Desktop::Rule::windowEffects()->registerEffect("hyprbars:title_color");
+    g_pGlobalState->iconRuleIdx       = Desktop::Rule::windowEffects()->registerEffect("hyprbars:icon");
 
     static auto P  = Event::bus()->m_events.window.open.listen([&](PHLWINDOW w) { onNewWindow(w); });
     static auto P3 = Event::bus()->m_events.window.updateRules.listen([&](PHLWINDOW w) { onUpdateWindowRules(w); });
 
-    g_pGlobalState->config.barColor  = makeShared<Config::Values::CColorValue>("plugin:hyprbars:bar_color", "Change the bar color", 0x88333333);
-    g_pGlobalState->config.textColor = makeShared<Config::Values::CColorValue>("plugin:hyprbars:col.text", "Change the text color", 0xffffffff);
-    g_pGlobalState->config.inactiveButtonColor =
-        makeShared<Config::Values::CColorValue>("plugin:hyprbars:inactive_button_color", "Change the inactive button's color. 0x00000000 means unset", 0x00000000);
-    g_pGlobalState->config.barHeight   = makeShared<Config::Values::CIntValue>("plugin:hyprbars:bar_height", "Change the bar's height", 15);
-    g_pGlobalState->config.barTextSize = makeShared<Config::Values::CIntValue>("plugin:hyprbars:bar_text_size", "Change the bar's text size", 10);
-    g_pGlobalState->config.barTextWeight =
-        makeShared<Config::Values::CFontWeightValue>("plugin:hyprbars:bar_text_weight", "Bar's title text weight (e.g. \"bold\" or an integer 100-1000)", 400);
+    g_pGlobalState->config.barColor            = makeShared<Config::Values::CColorValue>("plugin:hyprbars:bar_color", "Change the bar color", 0x88333333);
+    g_pGlobalState->config.textColor           = makeShared<Config::Values::CColorValue>("plugin:hyprbars:col.text", "Change the text color", 0xffffffff);
+    g_pGlobalState->config.inactiveButtonColor = makeShared<Config::Values::CColorValue>(
+        "plugin:hyprbars:inactive_button_color", "Change the inactive button's color. 0x00000000 means unset", 0x00000000);
+    g_pGlobalState->config.barHeight       = makeShared<Config::Values::CIntValue>("plugin:hyprbars:bar_height", "Change the bar's height", 15);
+    g_pGlobalState->config.barTextSize     = makeShared<Config::Values::CIntValue>("plugin:hyprbars:bar_text_size", "Change the bar's text size", 10);
+    g_pGlobalState->config.barIconSize     = makeShared<Config::Values::CIntValue>("plugin:hyprbars:bar_icon_size", "Change the app icon's size", 16);
+    g_pGlobalState->config.barTextWeight   = makeShared<Config::Values::CFontWeightValue>("plugin:hyprbars:bar_text_weight", "Bar's title text weight (e.g. \"bold\" or an integer 100-1000)", 400);
     g_pGlobalState->config.barTitleEnabled = makeShared<Config::Values::CBoolValue>("plugin:hyprbars:bar_title_enabled", "Whether to enable titles in the bar", true);
+    g_pGlobalState->config.barIconEnabled  = makeShared<Config::Values::CBoolValue>("plugin:hyprbars:bar_icon_enabled", "Whether to show the app icon in the bar", true);
     g_pGlobalState->config.barBlur         = makeShared<Config::Values::CBoolValue>("plugin:hyprbars:bar_blur", "Whether to enable blur of the bar", false);
     g_pGlobalState->config.barTextFont     = makeShared<Config::Values::CStringValue>("plugin:hyprbars:bar_text_font", "Bar's text font", "Sans");
     g_pGlobalState->config.barTextAlign    = makeShared<Config::Values::CStringValue>("plugin:hyprbars:bar_text_align", "Bar's text alignment", "center");
@@ -195,17 +270,19 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     g_pGlobalState->config.barButtonPadding    = makeShared<Config::Values::CIntValue>("plugin:hyprbars:bar_button_padding", "Padding of the bar buttons", 5);
     g_pGlobalState->config.enabled             = makeShared<Config::Values::CBoolValue>("plugin:hyprbars:enabled", "Whether bars are enabled", true);
     g_pGlobalState->config.iconOnHover         = makeShared<Config::Values::CBoolValue>("plugin:hyprbars:icon_on_hover", "Whether to use an icon on hover of the buttons", false);
-    g_pGlobalState->config.buttonsOnHover =
-        makeShared<Config::Values::CBoolValue>("plugin:hyprbars:buttons_on_hover", "Whether the buttons are only drawn while the cursor is over the bar", false);
-    g_pGlobalState->config.onDoubleClick = makeShared<Config::Values::CStringValue>("plugin:hyprbars:on_double_click", "Action to execute on double click of the bar", "");
+    g_pGlobalState->config.buttonsOnHover      = makeShared<Config::Values::CBoolValue>(
+        "plugin:hyprbars:buttons_on_hover", "Whether the buttons are only drawn while the cursor is over the bar", false);
+    g_pGlobalState->config.onDoubleClick       = makeShared<Config::Values::CStringValue>("plugin:hyprbars:on_double_click", "Action to execute on double click of the bar", "");
 
     HyprlandAPI::addConfigValueV2(PHANDLE, g_pGlobalState->config.barColor);
     HyprlandAPI::addConfigValueV2(PHANDLE, g_pGlobalState->config.textColor);
     HyprlandAPI::addConfigValueV2(PHANDLE, g_pGlobalState->config.inactiveButtonColor);
     HyprlandAPI::addConfigValueV2(PHANDLE, g_pGlobalState->config.barHeight);
     HyprlandAPI::addConfigValueV2(PHANDLE, g_pGlobalState->config.barTextSize);
+    HyprlandAPI::addConfigValueV2(PHANDLE, g_pGlobalState->config.barIconSize);
     HyprlandAPI::addConfigValueV2(PHANDLE, g_pGlobalState->config.barTextWeight);
     HyprlandAPI::addConfigValueV2(PHANDLE, g_pGlobalState->config.barTitleEnabled);
+    HyprlandAPI::addConfigValueV2(PHANDLE, g_pGlobalState->config.barIconEnabled);
     HyprlandAPI::addConfigValueV2(PHANDLE, g_pGlobalState->config.barBlur);
     HyprlandAPI::addConfigValueV2(PHANDLE, g_pGlobalState->config.barTextFont);
     HyprlandAPI::addConfigValueV2(PHANDLE, g_pGlobalState->config.barTextAlign);
@@ -221,6 +298,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
 
     HyprlandAPI::addLuaFunction(PHANDLE, "hyprbars", "add_button", ::newLuaButton);
     HyprlandAPI::addLuaFunction(PHANDLE, "hyprbars", "set_title", ::setLuaTitle);
+    HyprlandAPI::addLuaFunction(PHANDLE, "hyprbars", "api_version", ::newLuaApiVersion);
 
     static auto P4 = Event::bus()->m_events.config.preReload.listen([&] { onPreConfigReload(); });
     static auto P5 = Event::bus()->m_events.config.reloaded.listen([&] { onConfigReloaded(); });
@@ -242,9 +320,10 @@ APICALL EXPORT void PLUGIN_EXIT() {
     for (auto& m : State::monitorState()->monitors())
         m->m_scheduledRecalc = true;
 
-    Render::renderer()->context().m_pass.removeAllOfType("CBarPassElement");
+    g_pHyprRenderer->context().m_pass.removeAllOfType("CBarPassElement");
 
     Desktop::Rule::windowEffects()->unregisterEffect(g_pGlobalState->barColorRuleIdx);
     Desktop::Rule::windowEffects()->unregisterEffect(g_pGlobalState->titleColorRuleIdx);
+    Desktop::Rule::windowEffects()->unregisterEffect(g_pGlobalState->iconRuleIdx);
     Desktop::Rule::windowEffects()->unregisterEffect(g_pGlobalState->nobarRuleIdx);
 }
